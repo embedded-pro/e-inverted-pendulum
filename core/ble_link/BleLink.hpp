@@ -7,6 +7,7 @@
 #include "infra/util/BoundedVector.hpp"
 #include "services/ble/GapPeripheral.hpp"
 #include "services/ble/GattServer.hpp"
+#include "services/ble/profile/DeviceInformationService.hpp"
 
 namespace ble
 {
@@ -29,6 +30,7 @@ namespace ble
         void Advertise();
 
         RobotControlService service;
+        services::DeviceInformationService deviceInformation;
         infra::BoundedVector<uint8_t>::WithMaxSize<maximumAdvertisementSize> advertisement;
         infra::BoundedVector<uint8_t>::WithMaxSize<maximumAdvertisementSize> scanResponse;
         services::GapPeripheralState state{ services::GapPeripheralState::standby };
