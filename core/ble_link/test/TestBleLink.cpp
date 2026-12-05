@@ -55,7 +55,12 @@ namespace
 
         std::string Published(const services::AttAttribute::Uuid& type)
         {
-            for (auto& characteristic : Service(services::uuid::deviceInformationService)->Characteristics())
+            const auto* deviceInformation = Service(services::uuid::deviceInformationService);
+
+            if (deviceInformation == nullptr)
+                return "<absent>";
+
+            for (auto& characteristic : deviceInformation->Characteristics())
                 if (characteristic.Type() == type)
                 {
                     const auto& bytes = updates[&characteristic];
@@ -145,6 +150,18 @@ TEST_F(BleLinkTest, publishes_the_firmware_version_the_manufacturer_and_the_mode
     EXPECT_EQ(INVERTED_PENDULUM_BOT_FIRMWARE_VERSION, Published(services::uuid::firmwareRevision));
     EXPECT_EQ("embedded-pro", Published(services::uuid::manufacturerName));
     EXPECT_EQ("e-inverted-pendulum", Published(services::uuid::modelNumber));
+}
+
+TEST_F(BleLinkTest, device_information_is_readable_without_encryption)
+{
+    const auto* deviceInformation = Service(services::uuid::deviceInformationService);
+    ASSERT_NE(nullptr, deviceInformation);
+
+    for (const auto& characteristic : deviceInformation->Characteristics())
+    {
+        EXPECT_EQ(services::GattCharacteristic::PropertyFlags::read, characteristic.Properties());
+        EXPECT_EQ(services::GattServerCharacteristic::PermissionFlags::none, characteristic.Permissions());
+    }
 }
 
 TEST_F(BleLinkTest, a_connection_starts_the_service)
