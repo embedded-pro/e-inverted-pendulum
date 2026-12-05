@@ -238,12 +238,12 @@ The robot also presents the standard Device Information service (0x180A). A clie
 it pairs and decides whether it speaks this wire format. Every value is read-only text and needs no
 encryption.
 
-| Characteristic           | UUID   | Value                                          |
-|--------------------------|--------|------------------------------------------------|
-| Software Revision String | 0x2A28 | Wire format version `MAJOR.MINOR`, now `1.0`   |
-| Firmware Revision String | 0x2A26 | Firmware release version                       |
-| Manufacturer Name String | 0x2A29 | `embedded-pro`                                 |
-| Model Number String      | 0x2A24 | `e-inverted-pendulum`                          |
+| Characteristic           | UUID   | Value                                        |
+|--------------------------|--------|----------------------------------------------|
+| Software Revision String | 0x2A28 | Wire format version `MAJOR.MINOR`, now `1.0` |
+| Firmware Revision String | 0x2A26 | Firmware release version                     |
+| Manufacturer Name String | 0x2A29 | `embedded-pro`                               |
+| Model Number String      | 0x2A24 | `e-inverted-pendulum`                        |
 
 A change that an older client cannot read increments `MAJOR`. A compatible addition increments
 `MINOR`. Each wire format change in this document changes the version in the same change.
@@ -264,7 +264,7 @@ A change that an older client cannot read increments `MAJOR`. A compatible addit
 | Tuning access          | Strategy list, active strategy, parameter descriptor, indexed parameter access | Pairing required for writes; the controller decides acceptance and this component reports the outcome     |
 | Calibration access     | Read every calibration value; change one value or one group                    | Pairing required; the calibration component decides acceptance and this component reports the outcome     |
 | Link status            | Report radio state, address and attribute MTU                                  | Readable at any time, including before the radio has started                                              |
-| Version identity       | Wire format version, firmware version, manufacturer and model                  | Device Information service; readable without pairing; constant while the firmware runs                   |
+| Version identity       | Wire format version, firmware version, manufacturer and model                  | Device Information service; readable without pairing; constant while the firmware runs                    |
 
 ### Required
 
