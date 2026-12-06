@@ -55,6 +55,7 @@ namespace ble
               {
                   TuningWritten(data);
               })
+        , tuningResponse(tuning)
         , calibrationAccess(service, calibration)
     {
         gattServer.AddService(service);
@@ -76,9 +77,7 @@ namespace ble
         balanceControl.CancelMotion();
 
         mtu = services::attDefaultMaxMtuSize;
-        telemetryInFlight = false;
-        modeInFlight = false;
-        tuningInFlight = false;
+        tuningResponse.Cancel();
         publishedMode = unpublished;
         calibrationAccess.Disconnected();
     }
@@ -134,7 +133,7 @@ namespace ble
 
     void RobotControlService::TuningWritten(infra::ConstByteRange data)
     {
-        if (tuningInFlight)
+        if (tuningResponse.Pending())
             return;
 
         tuningBuffer[0] = data.empty() ? 0 : data[0];
@@ -230,11 +229,7 @@ namespace ble
         if (!Fits(length))
             length = Respond(Status::mtuTooSmall);
 
-        tuningInFlight = true;
-        tuning.Update(infra::ConstByteRange(tuningBuffer.data(), tuningBuffer.data() + length), [this]()
-            {
-                tuningInFlight = false;
-            });
+        tuningResponse.Send(infra::ConstByteRange(tuningBuffer.data(), tuningBuffer.data() + length));
     }
 
     void RobotControlService::Tick()
@@ -247,21 +242,13 @@ namespace ble
     {
         const std::array<uint8_t, modeSize> current{ infra::enum_cast(supervisor.Current()), infra::enum_cast(supervisor.LatchedCause()), lastCommand, infra::enum_cast(lastOutcome) };
 
-        if (modeInFlight || current == publishedMode)
-            return;
-
-        publishedMode = current;
-        modeBuffer = current;
-        modeInFlight = true;
-        mode.Update(infra::MakeRange(modeBuffer), [this]()
-            {
-                modeInFlight = false;
-            });
+        if (current != publishedMode && Notify(mode, infra::MakeRange(current)))
+            publishedMode = current;
     }
 
     void RobotControlService::PublishTelemetry()
     {
-        if (telemetryInFlight || !Fits(telemetrySize))
+        if (!Fits(telemetrySize))
             return;
 
         const auto sample = telemetry.Latest();
@@ -276,11 +263,7 @@ namespace ble
         telemetryBuffer[24] = infra::enum_cast(sample.mode);
         telemetryBuffer[25] = infra::enum_cast(sample.cause);
 
-        telemetryInFlight = true;
-        telemetryValue.Update(infra::MakeRange(telemetryBuffer), [this]()
-            {
-                telemetryInFlight = false;
-            });
+        Notify(telemetryValue, infra::MakeRange(telemetryBuffer));
     }
 
     bool RobotControlService::Fits(std::size_t length) const

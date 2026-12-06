@@ -69,7 +69,7 @@ namespace ble
     void CalibrationAccess::Disconnected()
     {
         mtu = services::attDefaultMaxMtuSize;
-        inFlight = false;
+        response.Cancel();
     }
 
     void CalibrationAccess::AttMtuChanged(uint16_t newMtu)
@@ -79,7 +79,7 @@ namespace ble
 
     void CalibrationAccess::DataReceived(infra::ConstByteRange data)
     {
-        if (inFlight)
+        if (response.Pending())
             return;
 
         buffer[0] = data.empty() ? 0 : data[0];
@@ -226,10 +226,6 @@ namespace ble
 
     void CalibrationAccess::SendResponse(std::size_t length)
     {
-        inFlight = true;
-        characteristic.Update(infra::ConstByteRange(buffer.data(), buffer.data() + length), [this]()
-            {
-                inFlight = false;
-            });
+        response.Send(infra::ConstByteRange(buffer.data(), buffer.data() + length));
     }
 }

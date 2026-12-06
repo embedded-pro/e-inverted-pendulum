@@ -34,6 +34,8 @@ target_sources(inverted_pendulum_bot.ble_link PRIVATE
     CalibrationAccess.cpp
     DeviceIdentity.hpp
     DeviceIdentity.cpp
+    Notification.hpp
+    Notification.cpp
     RobotControlService.hpp
     RobotControlService.cpp
     WireFormat.hpp

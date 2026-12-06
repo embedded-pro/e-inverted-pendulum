@@ -2,9 +2,9 @@
 title: "BLE Service Design"
 type: design
 status: draft
-version: 0.5.0
+version: 0.6.0
 component: "ble-service"
-date: 2026-12-05
+date: 2026-12-06
 ---
 
 | Field     | Value              |
@@ -12,9 +12,9 @@ date: 2026-12-05
 | Title     | BLE Service Design |
 | Type      | design             |
 | Status    | draft              |
-| Version   | 0.5.0              |
+| Version   | 0.6.0              |
 | Component | ble-service        |
-| Date      | 2026-12-05         |
+| Date      | 2026-12-06         |
 
 > The robot's only window on the world. Designed on the assumption that the link will
 > fail at the worst moment, and that losing it must never drop a balancing robot.
@@ -50,6 +50,12 @@ than by feature, so that a congested or dropped link degrades predictably:
 - **Tuning** — the active strategy, the list of available strategies, the parameter
   descriptor, and indexed parameter access.
 - **Calibration** — read every calibration value, and change one value or one group of values.
+
+The target's BLE stack can refuse an outward value, for example a mode notification before the link
+is encrypted. A refused mode or telemetry value is sent again on the next telemetry period, so the
+client always gets the current mode. A tuning or calibration reply is sent again while the BLE stack
+is busy. A reply the BLE stack refuses is dropped, and the client's request times out; the next
+request is served. The BLE stack copies each value when it accepts it.
 
 ### Part B — The command timeout
 
@@ -402,6 +408,7 @@ graph LR
 |-----------------------------|---------------------------------------------------------------------------------------------------------|
 | Radio start                 | The service exists only after the wireless coprocessor reports its stack running                        |
 | Single client               | One concurrent connection; a second is refused rather than queued                                       |
+| Unencrypted client          | A client that never encrypts gets no mode value; the robot tries again each telemetry period            |
 | Command timeout             | 500 ms of silence begins setpoint decay                                                                 |
 | Telemetry rate              | 25 notifications per second while subscribed                                                            |
 | Non-blocking                | Telemetry production must never delay the balance loop; stale samples are dropped                       |
