@@ -5,9 +5,9 @@ namespace ble
 {
     namespace
     {
-        services::GattRequestStatus Update(services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data)
+        services::GattRequestStatus Update(const services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data)
         {
-            return static_cast<services::GattServerCharacteristicOperationsObserver&>(characteristic).Subject().Update(characteristic, data);
+            return static_cast<const services::GattServerCharacteristicOperationsObserver&>(characteristic).Subject().Update(characteristic, data);
         }
     }
 
