@@ -163,6 +163,7 @@ TEST_F(RobotControlServiceTest, connecting_publishes_the_mode)
     service->Connected();
 
     EXPECT_EQ((Bytes{ 2, 0, 0, 0 }), mode);
+    ForwardTime(40ms);
 }
 
 TEST_F(RobotControlServiceTest, an_arm_command_is_forwarded_and_its_outcome_reported)
@@ -261,16 +262,50 @@ TEST_F(RobotControlServiceTest, telemetry_reports_the_latched_fault_cause)
     EXPECT_EQ(4, sent[25]);
 }
 
-TEST_F(RobotControlServiceTest, telemetry_is_dropped_while_the_previous_update_is_outstanding)
+TEST_F(RobotControlServiceTest, a_refused_telemetry_update_is_sent_again_on_the_next_tick)
 {
     Connect();
     RaiseMtu();
-    EXPECT_CALL(telemetrySource, Latest()).WillOnce(testing::Return(telemetry::Sample{}));
-    Bytes sent;
-    ExpectUpdate(ble::uuid::telemetry, sent, services::GattRequestStatus::invalidState);
-
+    EXPECT_CALL(telemetrySource, Latest()).WillRepeatedly(testing::Return(telemetry::Sample{}));
+    Bytes refused;
+    ExpectUpdate(ble::uuid::telemetry, refused, services::GattRequestStatus::invalidState);
     ForwardTime(40ms);
-    ForwardTime(200ms);
+
+    Bytes sent;
+    ExpectUpdate(ble::uuid::telemetry, sent);
+    ForwardTime(40ms);
+
+    EXPECT_EQ(Service::telemetrySize, sent.size());
+}
+
+TEST_F(RobotControlServiceTest, a_mode_update_refused_before_encryption_is_sent_on_the_next_tick)
+{
+    ExpectMode(safety::Mode::fault, safety::FaultCause::selfTestFailed);
+    Bytes refused;
+    ExpectUpdate(ble::uuid::mode, refused, services::GattRequestStatus::invalidState);
+    service->Connected();
+
+    Bytes mode;
+    ExpectUpdate(ble::uuid::mode, mode);
+    ForwardTime(40ms);
+
+    EXPECT_EQ((Bytes{ 4, 5, 0, 0 }), mode);
+    ForwardTime(40ms);
+}
+
+TEST_F(RobotControlServiceTest, a_busy_mode_update_is_sent_on_the_next_tick)
+{
+    ExpectMode(safety::Mode::idle);
+    Bytes busy;
+    ExpectUpdate(ble::uuid::mode, busy, services::GattRequestStatus::busy);
+    service->Connected();
+
+    Bytes mode;
+    ExpectUpdate(ble::uuid::mode, mode);
+    ForwardTime(40ms);
+
+    EXPECT_EQ((Bytes{ 2, 0, 0, 0 }), mode);
+    ForwardTime(40ms);
 }
 
 TEST_F(RobotControlServiceTest, disconnecting_decays_motion_and_forgets_the_mtu)
@@ -396,8 +431,49 @@ TEST_F(RobotControlServiceTest, a_request_while_a_response_is_outstanding_is_ign
 {
     EXPECT_CALL(balanceControl, StrategyCount()).WillRepeatedly(testing::Return(2));
     Bytes response;
-    ExpectUpdate(ble::uuid::tuning, response, services::GattRequestStatus::invalidState);
+    ExpectUpdate(ble::uuid::tuning, response, services::GattRequestStatus::busy);
 
     Write(ble::uuid::tuning, Bytes{ 1, 5 });
     Write(ble::uuid::tuning, Bytes{ 1, 6 });
+}
+
+TEST_F(RobotControlServiceTest, a_busy_response_is_sent_again)
+{
+    EXPECT_CALL(balanceControl, StrategyCount()).WillRepeatedly(testing::Return(2));
+    Bytes busy;
+    ExpectUpdate(ble::uuid::tuning, busy, services::GattRequestStatus::busy);
+    Write(ble::uuid::tuning, Bytes{ 1, 5 });
+
+    Bytes response;
+    ExpectUpdate(ble::uuid::tuning, response);
+    ExecuteAllActions();
+
+    EXPECT_EQ(busy, response);
+}
+
+TEST_F(RobotControlServiceTest, disconnecting_drops_a_busy_response)
+{
+    Connect();
+    EXPECT_CALL(balanceControl, StrategyCount()).WillRepeatedly(testing::Return(2));
+    Bytes busy;
+    ExpectUpdate(ble::uuid::tuning, busy, services::GattRequestStatus::busy);
+    Write(ble::uuid::tuning, Bytes{ 1, 5 });
+    EXPECT_CALL(balanceControl, CancelMotion());
+
+    service->Disconnected();
+    ExecuteAllActions();
+}
+
+TEST_F(RobotControlServiceTest, a_refused_response_does_not_block_the_next_request)
+{
+    EXPECT_CALL(balanceControl, StrategyCount()).WillRepeatedly(testing::Return(2));
+    Bytes refused;
+    ExpectUpdate(ble::uuid::tuning, refused, services::GattRequestStatus::invalidState);
+    Write(ble::uuid::tuning, Bytes{ 1, 5 });
+
+    Bytes response;
+    ExpectUpdate(ble::uuid::tuning, response);
+    Write(ble::uuid::tuning, Bytes{ 1, 6 });
+
+    EXPECT_EQ((Bytes{ 1, 6, 2 }), response);
 }

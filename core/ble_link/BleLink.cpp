@@ -4,11 +4,32 @@
 
 namespace ble
 {
+    namespace
+    {
+        infra::ConstByteRange Text(std::string_view text)
+        {
+            return infra::ConstByteRange{ reinterpret_cast<const uint8_t*>(text.data()), reinterpret_cast<const uint8_t*>(text.data() + text.size()) };
+        }
+
+        services::DeviceInformation Identity()
+        {
+            services::DeviceInformation information{};
+            information.manufacturerName = Text(identity::manufacturer);
+            information.modelNumber = Text(identity::model);
+            information.firmwareRevision = Text(identity::firmwareVersion);
+            information.softwareRevision = Text(identity::protocolVersion);
+            return information;
+        }
+    }
+
     BleLink::BleLink(platform::Bluetooth& bluetooth, infra::BoundedConstString deviceName, safety::SafetySupervisor& supervisor, balance::BalanceControl& balanceControl, const telemetry::TelemetrySource& telemetry, const CalibrationAccess::Dependencies& calibration)
         : services::GapPeripheralObserver(bluetooth.Gap())
         , services::GattServerObserver(bluetooth.GattServer())
         , service(bluetooth.GattServer(), supervisor, balanceControl, telemetry, calibration)
+        , deviceInformation(bluetooth.GattServer(), Identity())
     {
+        deviceInformation.SetDeviceInformation(Identity());
+
         services::GapAdvertisementFormatter advertisementFormatter{ advertisement };
         advertisementFormatter.AppendFlags(services::GapAdvertisementFlags::leGeneralDiscoverableMode | services::GapAdvertisementFlags::brEdrNotSupported);
         advertisementFormatter.AppendCompleteLocalName(deviceName);

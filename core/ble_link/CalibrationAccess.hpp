@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/attitude_estimation/interfaces/AttitudeEstimation.hpp"
+#include "core/ble_link/Notification.hpp"
 #include "core/calibration/interfaces/Calibration.hpp"
 #include "core/inertial_sensing/interfaces/InertialSensing.hpp"
 #include "core/motion_actuation/interfaces/MotionActuation.hpp"
@@ -69,7 +70,7 @@ namespace ble
         Dependencies dependencies;
         services::GattServerCharacteristicImpl characteristic;
         uint16_t mtu{ services::attDefaultMaxMtuSize };
-        bool inFlight{ false };
+        PendingResponse response{ characteristic };
         std::array<uint8_t, calibrationSize> buffer{};
     };
 }

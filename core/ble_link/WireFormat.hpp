@@ -3,6 +3,7 @@
 #include "infra/util/ByteRange.hpp"
 #include "services/ble/Att.hpp"
 #include <cstddef>
+#include <string_view>
 
 namespace ble
 {
@@ -14,6 +15,14 @@ namespace ble
         const inline services::AttAttribute::Uuid128 telemetry{ { 0xc7, 0xa1, 0x00, 0x04, 0x5f, 0x6e, 0x4d, 0x2b, 0x9a, 0x3c, 0x8e, 0x1f, 0x4b, 0x6d, 0x2a, 0x70 } };
         const inline services::AttAttribute::Uuid128 tuning{ { 0xc7, 0xa1, 0x00, 0x05, 0x5f, 0x6e, 0x4d, 0x2b, 0x9a, 0x3c, 0x8e, 0x1f, 0x4b, 0x6d, 0x2a, 0x70 } };
         const inline services::AttAttribute::Uuid128 calibration{ { 0xc7, 0xa1, 0x00, 0x06, 0x5f, 0x6e, 0x4d, 0x2b, 0x9a, 0x3c, 0x8e, 0x1f, 0x4b, 0x6d, 0x2a, 0x70 } };
+    }
+
+    namespace identity
+    {
+        constexpr std::string_view protocolVersion{ "1.0" };
+        constexpr std::string_view firmwareVersion{ INVERTED_PENDULUM_BOT_FIRMWARE_VERSION };
+        constexpr std::string_view manufacturer{ "embedded-pro" };
+        constexpr std::string_view model{ "e-inverted-pendulum" };
     }
 
     void PutFloat(infra::ByteRange destination, std::size_t offset, float value);

@@ -2,6 +2,7 @@
 
 #include "core/balance_control/interfaces/BalanceControl.hpp"
 #include "core/ble_link/CalibrationAccess.hpp"
+#include "core/ble_link/Notification.hpp"
 #include "core/safety_supervisor/interfaces/SafetySupervisor.hpp"
 #include "core/telemetry/interfaces/Telemetry.hpp"
 #include "infra/timer/Timer.hpp"
@@ -114,19 +115,16 @@ namespace ble
         WriteHandler motionWrites;
         WriteHandler modeWrites;
         WriteHandler tuningWrites;
+        PendingResponse tuningResponse;
         CalibrationAccess calibrationAccess;
         infra::TimerRepeating ticker;
 
         uint16_t mtu{ services::attDefaultMaxMtuSize };
-        bool telemetryInFlight{ false };
-        bool modeInFlight{ false };
-        bool tuningInFlight{ false };
         uint8_t lastCommand{ 0 };
         Outcome lastOutcome{ Outcome::none };
 
         static constexpr std::array<uint8_t, modeSize> unpublished{ 0xff, 0xff, 0xff, 0xff };
         std::array<uint8_t, modeSize> publishedMode{ unpublished };
-        std::array<uint8_t, modeSize> modeBuffer{};
         std::array<uint8_t, telemetrySize> telemetryBuffer{};
         std::array<uint8_t, tuningSize> tuningBuffer{};
     };

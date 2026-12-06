@@ -2,9 +2,9 @@
 title: "BLE Service Design"
 type: design
 status: draft
-version: 0.4.0
+version: 0.6.0
 component: "ble-service"
-date: 2026-11-27
+date: 2026-12-06
 ---
 
 | Field     | Value              |
@@ -12,9 +12,9 @@ date: 2026-11-27
 | Title     | BLE Service Design |
 | Type      | design             |
 | Status    | draft              |
-| Version   | 0.4.0              |
+| Version   | 0.6.0              |
 | Component | ble-service        |
-| Date      | 2026-11-27         |
+| Date      | 2026-12-06         |
 
 > The robot's only window on the world. Designed on the assumption that the link will
 > fail at the worst moment, and that losing it must never drop a balancing robot.
@@ -32,6 +32,7 @@ date: 2026-11-27
 - Carrying strategy selection and parameter access between the client and balance control.
 - Carrying calibration reads and changes between the client and the calibration component.
 - Enforcing that no commanding write is honoured before pairing.
+- Publishing the wire format version and the firmware version, readable before pairing.
 
 ---
 
@@ -49,6 +50,12 @@ than by feature, so that a congested or dropped link degrades predictably:
 - **Tuning** — the active strategy, the list of available strategies, the parameter
   descriptor, and indexed parameter access.
 - **Calibration** — read every calibration value, and change one value or one group of values.
+
+The target's BLE stack can refuse an outward value, for example a mode notification before the link
+is encrypted. A refused mode or telemetry value is sent again on the next telemetry period, so the
+client always gets the current mode. A tuning or calibration reply is sent again while the BLE stack
+is busy. A reply the BLE stack refuses is dropped, and the client's request times out; the next
+request is served. The BLE stack copies each value when it accepts it.
 
 ### Part B — The command timeout
 
@@ -231,6 +238,22 @@ The calibration component checks each value, applies it and saves it. This compo
 the request. An accepted axis map or stillness change clears the gyroscope bias. The client then
 sends the Calibrate mode command before it can arm.
 
+### Part L — Version identity
+
+The robot also presents the standard Device Information service (0x180A). A client reads it before
+it pairs and decides whether it speaks this wire format. Every value is read-only text and needs no
+encryption.
+
+| Characteristic           | UUID   | Value                                        |
+|--------------------------|--------|----------------------------------------------|
+| Software Revision String | 0x2A28 | Wire format version `MAJOR.MINOR`, now `1.0` |
+| Firmware Revision String | 0x2A26 | Firmware release version                     |
+| Manufacturer Name String | 0x2A29 | `embedded-pro`                               |
+| Model Number String      | 0x2A24 | `e-inverted-pendulum`                        |
+
+A change that an older client cannot read increments `MAJOR`. A compatible addition increments
+`MINOR`. Each wire format change in this document changes the version in the same change.
+
 ---
 
 ## Interfaces
@@ -247,6 +270,7 @@ sends the Calibrate mode command before it can arm.
 | Tuning access          | Strategy list, active strategy, parameter descriptor, indexed parameter access | Pairing required for writes; the controller decides acceptance and this component reports the outcome     |
 | Calibration access     | Read every calibration value; change one value or one group                    | Pairing required; the calibration component decides acceptance and this component reports the outcome     |
 | Link status            | Report radio state, address and attribute MTU                                  | Readable at any time, including before the radio has started                                              |
+| Version identity       | Wire format version, firmware version, manufacturer and model                  | Device Information service; readable without pairing; constant while the firmware runs                    |
 
 ### Required
 
@@ -384,6 +408,7 @@ graph LR
 |-----------------------------|---------------------------------------------------------------------------------------------------------|
 | Radio start                 | The service exists only after the wireless coprocessor reports its stack running                        |
 | Single client               | One concurrent connection; a second is refused rather than queued                                       |
+| Unencrypted client          | A client that never encrypts gets no mode value; the robot tries again each telemetry period            |
 | Command timeout             | 500 ms of silence begins setpoint decay                                                                 |
 | Telemetry rate              | 25 notifications per second while subscribed                                                            |
 | Non-blocking                | Telemetry production must never delay the balance loop; stale samples are dropped                       |

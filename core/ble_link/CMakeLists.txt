@@ -17,7 +17,12 @@ target_link_libraries(inverted_pendulum_bot.ble_link PUBLIC
     inverted_pendulum_bot.inertial_sensing.interfaces
     inverted_pendulum_bot.attitude_estimation.interfaces
     services.ble
+    services.ble_profile
     infra.timer
+)
+
+target_compile_definitions(inverted_pendulum_bot.ble_link PUBLIC
+    INVERTED_PENDULUM_BOT_FIRMWARE_VERSION="${PROJECT_VERSION}"
 )
 
 target_sources(inverted_pendulum_bot.ble_link PRIVATE
@@ -29,6 +34,8 @@ target_sources(inverted_pendulum_bot.ble_link PRIVATE
     CalibrationAccess.cpp
     DeviceIdentity.hpp
     DeviceIdentity.cpp
+    Notification.hpp
+    Notification.cpp
     RobotControlService.hpp
     RobotControlService.cpp
     WireFormat.hpp

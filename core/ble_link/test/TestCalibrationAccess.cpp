@@ -203,15 +203,45 @@ TEST_F(CalibrationAccessTest, malformed_requests_are_invalid)
 
 TEST_F(CalibrationAccessTest, a_request_while_a_response_is_outstanding_is_ignored)
 {
-    Request({ 9, 0 }, services::GattRequestStatus::invalidState);
+    Request({ 9, 0 }, services::GattRequestStatus::busy);
 
     Write({ 9, 0 });
+}
+
+TEST_F(CalibrationAccessTest, a_busy_response_is_sent_again)
+{
+    const auto busy = Request({ 9, 0 }, services::GattRequestStatus::busy);
+    Bytes sent;
+    EXPECT_CALL(operations, Update(testing::Ref(Characteristic()), testing::_)).WillOnce([&sent](const auto&, infra::ConstByteRange value)
+        {
+            sent.assign(value.begin(), value.end());
+            return services::GattRequestStatus::accepted;
+        });
+
+    ExecuteAllActions();
+
+    EXPECT_EQ(busy, sent);
+}
+
+TEST_F(CalibrationAccessTest, disconnecting_drops_a_busy_response)
+{
+    Request({ 9, 0 }, services::GattRequestStatus::busy);
+
+    access.Disconnected();
+    ExecuteAllActions();
+}
+
+TEST_F(CalibrationAccessTest, a_refused_response_does_not_block_the_next_request)
+{
+    Request({ 9, 0 }, services::GattRequestStatus::invalidState);
+
+    EXPECT_EQ((Bytes{ 9, 0, 3 }), Request({ 9, 0 }));
 }
 
 TEST_F(CalibrationAccessTest, disconnecting_ends_an_outstanding_response_and_forgets_the_mtu)
 {
     access.AttMtuChanged(largeMtu);
-    Request({ 9, 0 }, services::GattRequestStatus::invalidState);
+    Request({ 9, 0 }, services::GattRequestStatus::busy);
 
     access.Disconnected();
 

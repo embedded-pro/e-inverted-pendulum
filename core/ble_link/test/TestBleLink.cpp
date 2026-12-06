@@ -9,6 +9,7 @@
 #include "services/ble/test_doubles/GattServerMock.hpp"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -26,16 +27,47 @@ namespace
         {
             EXPECT_CALL(bluetooth, Gap()).WillRepeatedly(testing::ReturnRef(gap));
             EXPECT_CALL(bluetooth, GattServer()).WillRepeatedly(testing::ReturnRef(gattServer));
-            EXPECT_CALL(gattServer, AddService(testing::_)).WillOnce([this](services::GattServerService& added)
+            EXPECT_CALL(gattServer, AddService(testing::_)).Times(2).WillRepeatedly([this](services::GattServerService& added)
                 {
-                    registered = &added;
+                    services.push_back(&added);
+
+                    for (auto& characteristic : added.Characteristics())
+                        characteristic.Attach(operations);
+                });
+            EXPECT_CALL(operations, Update(testing::_, testing::_)).WillRepeatedly([this](const services::GattServerCharacteristicOperationsObserver& characteristic, infra::ConstByteRange data)
+                {
+                    updates[&characteristic].assign(data.begin(), data.end());
+                    return services::GattRequestStatus::accepted;
                 });
             ExpectAdvertising();
 
             link.emplace(bluetooth, "inverted-pendulum", supervisor, balanceControl, telemetrySource, ble::CalibrationAccess::Dependencies{ calibration, sensing, estimation, actuation, odometry });
+        }
 
-            for (auto& characteristic : registered->Characteristics())
-                characteristic.Attach(operations);
+        const services::GattServerService* Service(const services::AttAttribute::Uuid& type) const
+        {
+            for (auto* service : services)
+                if (service->Type() == type)
+                    return service;
+
+            return nullptr;
+        }
+
+        std::string Published(const services::AttAttribute::Uuid& type)
+        {
+            const auto* deviceInformation = Service(services::uuid::deviceInformationService);
+
+            if (deviceInformation == nullptr)
+                return "<absent>";
+
+            for (auto& characteristic : deviceInformation->Characteristics())
+                if (characteristic.Type() == type)
+                {
+                    const auto& bytes = updates[&characteristic];
+                    return { bytes.begin(), bytes.end() };
+                }
+
+            return "<absent>";
         }
 
         void ExpectAdvertising()
@@ -81,7 +113,8 @@ namespace
         testing::StrictMock<ble::AttitudeEstimationMock> estimation;
         testing::StrictMock<ble::MotionActuationMock> actuation;
         testing::StrictMock<ble::WheelOdometryMock> odometry;
-        services::GattServerService* registered{ nullptr };
+        std::vector<services::GattServerService*> services;
+        std::map<const services::GattServerCharacteristicOperationsObserver*, Bytes> updates;
         Bytes advertisement;
         Bytes scanResponse;
         std::optional<ble::BleLink> link;
@@ -99,6 +132,36 @@ TEST_F(BleLinkTest, advertises_the_device_name_and_the_robot_control_service)
     EXPECT_EQ(17, scanResponse[0]);
     EXPECT_EQ(0x07, scanResponse[1]);
     EXPECT_FALSE(link->Connected());
+}
+
+TEST_F(BleLinkTest, registers_the_robot_control_service_and_the_device_information_service)
+{
+    EXPECT_NE(nullptr, Service(ble::uuid::robotControlService));
+    EXPECT_NE(nullptr, Service(services::uuid::deviceInformationService));
+}
+
+TEST_F(BleLinkTest, publishes_the_protocol_version_as_the_software_revision)
+{
+    EXPECT_EQ("1.0", Published(services::uuid::softwareRevision));
+}
+
+TEST_F(BleLinkTest, publishes_the_firmware_version_the_manufacturer_and_the_model)
+{
+    EXPECT_EQ(INVERTED_PENDULUM_BOT_FIRMWARE_VERSION, Published(services::uuid::firmwareRevision));
+    EXPECT_EQ("embedded-pro", Published(services::uuid::manufacturerName));
+    EXPECT_EQ("e-inverted-pendulum", Published(services::uuid::modelNumber));
+}
+
+TEST_F(BleLinkTest, device_information_is_readable_without_encryption)
+{
+    const auto* deviceInformation = Service(services::uuid::deviceInformationService);
+    ASSERT_NE(nullptr, deviceInformation);
+
+    for (const auto& characteristic : deviceInformation->Characteristics())
+    {
+        EXPECT_EQ(services::GattCharacteristic::PropertyFlags::read, characteristic.Properties());
+        EXPECT_EQ(services::GattServerCharacteristic::PermissionFlags::none, characteristic.Permissions());
+    }
 }
 
 TEST_F(BleLinkTest, a_connection_starts_the_service)
@@ -185,6 +248,7 @@ namespace
         testing::StrictMock<ble::BluetoothMock> bluetooth;
         testing::StrictMock<services::GapPeripheralMock> gap;
         testing::StrictMock<services::GattServerMock> gattServer;
+        testing::StrictMock<services::GattServerCharacteristicOperationsMock> operations;
         testing::StrictMock<ble::SafetySupervisorMock> supervisor;
         testing::StrictMock<ble::BalanceControlMock> balanceControl;
         testing::StrictMock<ble::TelemetrySourceMock> telemetrySource;
@@ -213,7 +277,12 @@ TEST_F(BleEndpointTest, builds_the_link_and_advertises_once_the_radio_is_ready)
 {
     EXPECT_CALL(bluetooth, Gap()).WillRepeatedly(testing::ReturnRef(gap));
     EXPECT_CALL(bluetooth, GattServer()).WillRepeatedly(testing::ReturnRef(gattServer));
-    EXPECT_CALL(gattServer, AddService(testing::_));
+    EXPECT_CALL(gattServer, AddService(testing::_)).Times(2).WillRepeatedly([this](services::GattServerService& added)
+        {
+            for (auto& characteristic : added.Characteristics())
+                characteristic.Attach(operations);
+        });
+    EXPECT_CALL(operations, Update(testing::_, testing::_)).WillRepeatedly(testing::Return(services::GattRequestStatus::accepted));
     EXPECT_CALL(gap, SetAdvertisementData(testing::_, testing::_)).WillOnce(testing::Return(services::GapRequestStatus::accepted));
     EXPECT_CALL(gap, SetScanResponseData(testing::_, testing::_)).WillOnce(testing::Return(services::GapRequestStatus::accepted));
     EXPECT_CALL(gap, Advertise(testing::_, testing::_)).WillOnce(testing::Return(services::GapRequestStatus::accepted));
