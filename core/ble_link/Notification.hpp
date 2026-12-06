@@ -5,7 +5,7 @@
 
 namespace ble
 {
-    bool Notify(services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data);
+    bool Notify(const services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data);
 
     class PendingResponse
     {

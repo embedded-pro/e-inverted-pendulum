@@ -11,7 +11,7 @@ namespace ble
         }
     }
 
-    bool Notify(services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data)
+    bool Notify(const services::GattServerCharacteristicImpl& characteristic, infra::ConstByteRange data)
     {
         return Update(characteristic, data) == services::GattRequestStatus::accepted;
     }
