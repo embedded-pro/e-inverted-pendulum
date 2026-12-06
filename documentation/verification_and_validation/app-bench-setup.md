@@ -26,8 +26,8 @@ date: 2026-12-05
 ```text
  Windows PC                                   Dev containers (Docker on the same PC)
  ┌───────────────────────────────┐            ┌──────────────────────────────────────┐
- │ J-Link GDB server  :2334 ◄────┼── TCP ─────┤ e-inverted-pendulum: build, flash    │
- │ Serial terminal (COM n)       │            │ e-inverted-pendulum-app: build APK   │
+ │ GDB server :61234 or :2334 ◄──┼── TCP ─────┤ e-inverted-pendulum: build, flash    │
+ │ Serial-to-TCP bridge          │            │ e-inverted-pendulum-app: build APK   │
  │ adb                           │            └──────────────────────────────────────┘
  └──────┬──────────────┬─────────┘
         │ USB          │ USB (or Wi-Fi adb)
@@ -37,9 +37,9 @@ date: 2026-12-05
 | Item       | Needed                                                                    |
 |------------|---------------------------------------------------------------------------|
 | Board      | NUCLEO-WB55RG with the full BLE stack on the wireless coprocessor         |
-| Probe      | J-Link (or the on-board probe flashed as J-Link) on the SWD header        |
+| Probe      | On-board ST-LINK with its GDB server, or a J-Link with its GDB server     |
 | Phone      | Android 8 or later, developer options and USB debugging on                |
-| Windows    | SEGGER J-Link software, STM32CubeProgrammer, Android platform tools (adb) |
+| Windows    | The probe's GDB server, STM32CubeProgrammer, Android platform tools (adb) |
 | Containers | The dev container of each repository                                      |
 
 ---
@@ -50,8 +50,8 @@ date: 2026-12-05
 
 Install the full BLE stack as
 [the ST target README](../../targets/platform_implementations/st/README.md#wireless-coprocessor) tells.
-That procedure uses `port=swd` through an ST-LINK. If the board has only a J-Link, use the USB
-bootloader:
+That procedure uses `port=swd` through the on-board ST-LINK. If the board has only a J-Link, use the
+USB bootloader:
 
 1. Set the BOOT0 jumper to 1.
 2. Connect USB_USER to the PC.
@@ -61,19 +61,28 @@ bootloader:
 
 ### 2. Firmware
 
-1. In the firmware container, configure the NUCLEO preset once.
-   The configure step writes `build\NUCLEO-WB55RG\development\start-development-environment.ps1`.
-2. On Windows, run that script. It starts the J-Link GDB server on port 2334.
-3. In the firmware container, run:
+1. On Windows, start the probe's GDB server.
+   The ST-LINK GDB server listens on port 61234 by default.
+   For a J-Link, configure the NUCLEO preset once, then run
+   `build\NUCLEO-WB55RG\development\start-development-environment.ps1`. It listens on port 2334.
+2. In the firmware container, install the host package that the cross build needs, once:
+
+   ```bash
+   cmake --preset host && cmake --build --preset host-Release
+   cmake --install build/host --config Release
+   ```
+
+3. Build and flash:
 
    ```bash
    cmake --preset NUCLEO-WB55RG && cmake --build --preset NUCLEO-WB55RG-Debug
-   scripts/flash-jlink.sh
+   FLASH_GDB_SERVER=<host>:61234 scripts/flash.sh
    ```
 
-   The script connects to `host.docker.internal:2334` by default.
-   For another server, set `JLINK_GDB_SERVER` to its `host:port`.
-4. On Windows, open the board's virtual COM port at 115200 8N1.
+   `<host>` is an IPv4 address of the PC that the container can reach.
+   The default, `host.docker.internal`, can resolve to an IPv6 address only, which does not connect.
+4. Open the console at 115200 8N1. Through a serial-to-TCP bridge, set the bridge's serial side
+   to 115200, then run `nc <host> <port>` in the container.
 5. Reset the board. The console traces the wireless stack start, then `ble` reports `advertising`.
 
 ### 3. App
@@ -112,4 +121,4 @@ that has [#104](https://github.com/embedded-pro/e-inverted-pendulum/issues/104).
 |-----------------|-------------------------------------------------------------------------------------------------------------------|
 | Stale bond      | Android can keep a bond the robot forgot. If check 8 fails twice, remove the bond in Android's Bluetooth settings |
 | Arming on bench | Without the motors and the inertial sensor the self-test fails, and the robot stays in FAULT                      |
-| Serial port     | The serial console stays on Windows; the containers do not see the COM port                                       |
+| Serial port     | The containers do not see the COM port; they reach the console through a serial-to-TCP bridge                     |
